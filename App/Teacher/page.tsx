@@ -166,59 +166,7 @@ export default function TeacherDashboard() {
           </Card>
         </div>
 
-        {/* Classes Overview */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-lg">Your Classes</CardTitle>
-              <CardDescription>Manage your class roster</CardDescription>
-            </div>
-            <Button asChild>
-              <Link href="/teacher/classes">
-                <Plus className="w-4 h-4 mr-2" />
-                Add Class
-              </Link>
-            </Button>
-          </CardHeader>
-          <CardContent>
-            {classes.length === 0 ? (
-              <div className="text-center py-8">
-                <BookOpen className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground mb-4">You haven&apos;t created any classes yet</p>
-                <Button asChild>
-                  <Link href="/teacher/classes">Create Your First Class</Link>
-                </Button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {classes.map(cls => {
-                  const sections = getSectionsByClass(cls.id)
-                  const enrollments = getEnrollments().filter(e => e.classId === cls.id)
-                  
-                  return (
-                    <Link
-                      key={cls.id}
-                      href={`/teacher/classes/${cls.id}`}
-                      className="p-4 rounded-lg border border-border hover:border-primary hover:bg-accent/50 transition-colors"
-                    >
-                      <h3 className="font-semibold text-foreground mb-2">{cls.name}</h3>
-                      <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <GraduationCap className="w-4 h-4" />
-                          {sections.length} sections
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Users className="w-4 h-4" />
-                          {enrollments.length} students
-                        </span>
-                      </div>
-                    </Link>
-                  )
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+
       </div>
     </>
   )

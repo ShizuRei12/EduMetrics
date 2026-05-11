@@ -45,9 +45,9 @@ export function LoginForm() {
 
     if (result.success && result.user) {
       if (result.user.role === "teacher") {
-        router.push("/teacher")
+        router.push("/Teacher")
       } else {
-        router.push("/student")
+        router.push("/Student")
       }
     } else {
       setError(result.error || "Login failed")
@@ -69,9 +69,9 @@ export function LoginForm() {
       const loginResult = login(registerEmail, registerPassword)
       if (loginResult.success && loginResult.user) {
         if (loginResult.user.role === "teacher") {
-          router.push("/teacher")
+          router.push("/Teacher")
         } else {
-          router.push("/student")
+          router.push("/Student")
         }
       }
     } else {
