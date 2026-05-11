@@ -1,0 +1,239 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Header } from "@/components/edumetrics/header"
+import { GradeDisplayCard } from "@/components/edumetrics/grade-display-card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  getEnrollmentsByStudent,
+  getGradesByStudent,
+  getSectionById,
+  getClassById,
+} from "@/lib/edumetrics/storage"
+import { getSession } from "@/lib/edumetrics/auth"
+import { computeGrade } from "@/lib/edumetrics/grades"
+import { ALL_SUBJECTS } from "@/lib/edumetrics/subjects"
+import { BookOpen } from "lucide-react"
+import type { GradeRecord, StudentEnrollment, Semester } from "@/lib/edumetrics/types"
+
+export default function StudentGradesPage() {
+  const [enrollments, setEnrollments] = useState<(StudentEnrollment & { className: string; sectionName: string })[]>([])
+  const [grades, setGrades] = useState<GradeRecord[]>([])
+  const [selectedEnrollment, setSelectedEnrollment] = useState<string>("")
+  const [selectedSemester, setSelectedSemester] = useState<Semester>(1)
+
+  useEffect(() => {
+    const user = getSession()
+    if (!user) return
+
+    const userEnrollments = getEnrollmentsByStudent(user.email)
+    const enrichedEnrollments = userEnrollments.map(e => {
+      const section = getSectionById(e.sectionId)
+      const cls = section ? getClassById(section.classId) : null
+      return {
+        ...e,
+        className: cls?.name || "Unknown Class",
+        sectionName: section?.name || "Unknown Section",
+      }
+    })
+    setEnrollments(enrichedEnrollments)
+
+    if (enrichedEnrollments.length > 0) {
+      setSelectedEnrollment(enrichedEnrollments[0].sectionId)
+    }
+
+    setGrades(getGradesByStudent(user.email))
+  }, [])
+
+  const filteredGrades = grades.filter(g => g.sectionId === selectedEnrollment && g.semester === selectedSemester)
+
+  // Group grades by subject
+  const semesterSubjects = ALL_SUBJECTS.filter(s => s.semester === selectedSemester)
+  const quarters = selectedSemester === 1 ? [1, 2] : [3, 4]
+
+  const getGradeForSubjectQuarter = (subjectName: string, quarter: number) => {
+    return filteredGrades.find(g => g.subjectName === subjectName && g.quarter === quarter)
+  }
+
+  const selectedEnrollmentData = enrollments.find(e => e.sectionId === selectedEnrollment)
+
+  return (
+    <>
+      <Header 
+        title="My Grades" 
+        description="Complete grade overview by subject"
+      />
+      
+      <div className="p-6 space-y-6">
+        {/* Filters */}
+        <div className="flex flex-wrap gap-4">
+          {enrollments.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium">Class:</span>
+              <Select value={selectedEnrollment} onValueChange={setSelectedEnrollment}>
+                <SelectTrigger className="w-64">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {enrollments.map(e => (
+                    <SelectItem key={e.sectionId} value={e.sectionId}>
+                      {e.className} - {e.sectionName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Semester:</span>
+            <Select value={String(selectedSemester)} onValueChange={(v) => setSelectedSemester(Number(v) as Semester)}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="1">Semester 1</SelectItem>
+                <SelectItem value="2">Semester 2</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {enrollments.length === 0 ? (
+          <Card>
+            <CardContent className="py-16 text-center">
+              <BookOpen className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+              <h3 className="text-lg font-semibold mb-2">Not Enrolled</h3>
+              <p className="text-muted-foreground">
+                You are not currently enrolled in any classes.
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {/* Grade Table */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Semester {selectedSemester} Grades</CardTitle>
+                <CardDescription>
+                  {selectedEnrollmentData?.className} - {selectedEnrollmentData?.sectionName}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[300px]">Subject</TableHead>
+                      <TableHead>Type</TableHead>
+                      {quarters.map(q => (
+                        <TableHead key={q} className="text-center">Q{q}</TableHead>
+                      ))}
+                      <TableHead className="text-center">Average</TableHead>
+                      <TableHead className="text-center">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {semesterSubjects.map(subject => {
+                      const subjectGrades = quarters.map(q => getGradeForSubjectQuarter(subject.name, q))
+                      const computedGrades = subjectGrades.filter(g => g).map(g => computeGrade(g!))
+                      const average = computedGrades.length > 0
+                        ? computedGrades.reduce((s, g) => s + g.finalGrade, 0) / computedGrades.length
+                        : null
+
+                      return (
+                        <TableRow key={subject.name}>
+                          <TableCell className="font-medium">{subject.name}</TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className="text-xs">
+                              {subject.type === "core" ? "Core" : "Applied"}
+                            </Badge>
+                          </TableCell>
+                          {quarters.map((q, idx) => {
+                            const grade = subjectGrades[idx]
+                            if (!grade) {
+                              return (
+                                <TableCell key={q} className="text-center text-muted-foreground">
+                                  -
+                                </TableCell>
+                              )
+                            }
+                            const computed = computeGrade(grade)
+                            return (
+                              <TableCell 
+                                key={q} 
+                                className="text-center font-medium"
+                                style={{ color: computed.finalGrade >= 75 ? "var(--primary)" : "var(--destructive)" }}
+                              >
+                                {computed.finalGrade.toFixed(1)}
+                              </TableCell>
+                            )
+                          })}
+                          <TableCell className="text-center">
+                            {average !== null ? (
+                              <span 
+                                className="font-bold"
+                                style={{ color: average >= 75 ? "var(--primary)" : "var(--destructive)" }}
+                              >
+                                {average.toFixed(1)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">-</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            {average !== null ? (
+                              <Badge variant={average >= 75 ? "default" : "destructive"}>
+                                {average >= 75 ? "Pass" : "Fail"}
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary">N/A</Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+
+            {/* Detailed Cards */}
+            <div>
+              <h3 className="text-lg font-semibold mb-4">Detailed Breakdown</h3>
+              {filteredGrades.length === 0 ? (
+                <Card>
+                  <CardContent className="py-12 text-center">
+                    <p className="text-muted-foreground">
+                      No grades recorded for this semester yet.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredGrades.map(record => (
+                    <GradeDisplayCard key={record.id} record={record} />
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
